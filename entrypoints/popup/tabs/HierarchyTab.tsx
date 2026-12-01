@@ -9,7 +9,7 @@ import { HierarchyRow } from '../components/HierarchyRow';
 import { ScaleVisualizer } from '../components/ScaleVisualizer';
 import { FontSourceBadge } from '../components/FontSourceBadge';
 import { sendToActiveTab } from '../../../src/shared/messaging';
-import { getLastHierarchy, setLastHierarchy } from '../../../src/shared/storage';
+import { getLastHierarchy, setLastHierarchy, getPrefs } from '../../../src/shared/storage';
 import type { HierarchyReport, SizeUnit } from '../../../src/shared/types';
 
 export interface HierarchyTabProps {
@@ -20,9 +20,11 @@ export function HierarchyTab({ unit = 'rem' }: { unit?: SizeUnit } = {}) {
   const [report, setReport] = useState<HierarchyReport | null>(null);
   const [extracting, setExtracting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [showSourceBadge, setShowSourceBadge] = useState(true);
 
   useEffect(() => {
     getLastHierarchy().then((r) => r && setReport(r));
+    getPrefs().then((p) => setShowSourceBadge(p.showSourceBadge));
   }, []);
 
   const extract = useCallback(async () => {
@@ -132,11 +134,13 @@ export function HierarchyTab({ unit = 'rem' }: { unit?: SizeUnit } = {}) {
                       <span className="font-mono text-xs text-fg tabular">
                         {src.family}
                       </span>
-                      <FontSourceBadge
-                        source={src.source}
-                        loaded={src.loaded}
-                        variable={src.variable}
-                      />
+                      {showSourceBadge && (
+                        <FontSourceBadge
+                          source={src.source}
+                          loaded={src.loaded}
+                          variable={src.variable}
+                        />
+                      )}
                     </div>
                   ))}
                 </StaggerList>

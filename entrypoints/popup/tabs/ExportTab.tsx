@@ -8,7 +8,7 @@ import { Separator } from '../components/ui/Separator';
 import { CopyButton } from '../components/CopyButton';
 import { ToggleGroup, ToggleGroupItem } from '../components/ui/ToggleGroup';
 import { sendToActiveTab } from '../../../src/shared/messaging';
-import { getLastHierarchy, setLastHierarchy } from '../../../src/shared/storage';
+import { getLastHierarchy, setLastHierarchy, getPrefs, setPrefs } from '../../../src/shared/storage';
 import {
   EXPORT_FORMATS,
   exportTypography,
@@ -25,6 +25,7 @@ export function ExportTab() {
 
   useEffect(() => {
     getLastHierarchy().then((r) => r && setReport(r));
+    getPrefs().then((p) => { if (p.defaultExport) setFormat(p.defaultExport); });
   }, []);
 
   const extract = async () => {
@@ -88,7 +89,7 @@ export function ExportTab() {
       <ToggleGroup
         type="single"
         value={format}
-        onValueChange={(v) => v && setFormat(v as ExportFormat)}
+        onValueChange={(v) => { if (v) { const f = v as ExportFormat; setFormat(f); setPrefs({ defaultExport: f }); } }}
         layoutGroupId="export-format-chip"
         className="w-full justify-between"
       >

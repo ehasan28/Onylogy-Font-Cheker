@@ -1,6 +1,6 @@
 import type { HierarchyReport } from '../types';
 import { round } from '../typography/parse';
-import { rem, quoteIfNeeded, uniqueFamilies } from './css-vars';
+import { rem, uniqueFamilies } from './css-vars';
 
 /**
  * Tailwind config snippet — uses the tuple shorthand for fontSize so each
@@ -11,8 +11,11 @@ export function exportTailwind(report: HierarchyReport): string {
 
   const familyLines: string[] = [];
   for (const f of families) {
-    const stack = [f.primary, ...f.fallback].map(quoteIfNeeded);
-    familyLines.push(`        ${f.slug}: [${stack.map((s) => `'${s}'`).join(', ')}],`);
+    // `uniqueFamilies` returns raw family names; emit valid JS string literals
+    // (JSON.stringify handles quotes/escapes). Do NOT pre-apply CSS
+    // `quoteIfNeeded` here — that already adds `'…'`, which would double-wrap.
+    const stack = [f.primary, ...f.fallback];
+    familyLines.push(`        ${f.slug}: [${stack.map((s) => JSON.stringify(s)).join(', ')}],`);
   }
 
   const sizeLines: string[] = [];
@@ -28,7 +31,8 @@ export function exportTailwind(report: HierarchyReport): string {
       props.push(`letterSpacing: '${round(e.letterSpacingEm, 3)}em'`);
     }
     const meta = props.length ? `, { ${props.join(', ')} }` : '';
-    sizeLines.push(`        ${e.role}: ['${rem(e.fontSizePx)}'${meta}],`);
+    const base = e.rootFontSizePx ?? report.rootFontSizePx ?? 16;
+    sizeLines.push(`        ${e.role}: ['${rem(e.fontSizePx, base)}'${meta}],`);
   }
 
   return [

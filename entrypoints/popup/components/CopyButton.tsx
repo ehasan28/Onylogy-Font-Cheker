@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Check, Copy } from 'lucide-react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { copyText } from '../../../src/shared/clipboard';
@@ -29,22 +29,35 @@ export function CopyButton({
 }: CopyButtonProps) {
   const [copied, setCopied] = useState(false);
   const iconOnly = !label;
+  const timeoutRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (timeoutRef.current != null) window.clearTimeout(timeoutRef.current);
+    };
+  }, []);
 
   const handle = useCallback(async () => {
     const ok = await copyText(value);
     if (!ok) return;
     setCopied(true);
     onCopied?.(value);
-    window.setTimeout(() => setCopied(false), 1400);
+    if (timeoutRef.current != null) window.clearTimeout(timeoutRef.current);
+    timeoutRef.current = window.setTimeout(() => setCopied(false), 1400);
   }, [value, onCopied]);
+
+  // Accessible name must be concise and reflect copied state; never dump the
+  // full `value` (e.g. an entire exported token block) into `aria-label`, and
+  // a caller `aria-label` must not override the `copied` state.
+  const accessibleName = copied ? 'Copied' : `Copy ${label || 'value'}`;
 
   return (
     <Button
       onClick={handle}
-      aria-label={copied ? 'Copied' : `Copy ${value}`}
       size={size}
       className={cn(!iconOnly && 'min-w-20', className)}
       {...buttonProps}
+      aria-label={accessibleName}
     >
       <span className="relative flex h-4 w-4 items-center justify-center">
         <AnimatePresence mode="wait" initial={false}>

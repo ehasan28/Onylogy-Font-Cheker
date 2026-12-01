@@ -68,17 +68,54 @@ export async function sendToActiveTab<T extends RuntimeMsg, R extends RuntimeRep
   if (!tab?.id) return { type: 'NO_TAB' };
   if (!isInjectablePage(tab.url)) return { type: 'PAGE_UNSUPPORTED' };
   try {
-    return (await chrome.tabs.sendMessage(tab.id, msg)) as R;
+    // `chrome.tabs.sendMessage` can resolve `undefined` (no `sendResponse`),
+    // or reject when no content script is listening. Never let `undefined`
+    // reach callers that do `'payload' in reply`.
+    const reply = (await chrome.tabs.sendMessage(tab.id, msg)) as R | undefined;
+    return reply ?? ({ type: 'PAGE_UNSUPPORTED' } as R | { type: 'PAGE_UNSUPPORTED' });
   } catch {
     return { type: 'PAGE_UNSUPPORTED' };
   }
 }
 
+const BLOCKED_SCHEMES = [
+  'chrome://',
+  'chrome-extension://',
+  'chrome-untrusted://',
+  'about:',
+  'devtools:',
+  'view-source:',
+  'edge://',
+  'brave://',
+  'vivaldi://',
+  'opera://',
+];
+
+// Chrome forbids content-script injection on these hosts even over https.
+const BLOCKED_HOSTS = [
+  'chrome.google.com',
+  'chromewebstore.google.com',
+  'microsoftedge.microsoft.com',
+];
+
 export function isInjectablePage(url: string | undefined): boolean {
   if (!url) return false;
-  return (
-    url.startsWith('http://') ||
-    url.startsWith('https://') ||
-    url.startsWith('file://')
-  );
+  for (const scheme of BLOCKED_SCHEMES) {
+    if (url.startsWith(scheme)) return false;
+  }
+  if (url.startsWith('file://')) {
+    // file:// requires the user's "Allow access to file URLs" toggle; still
+    // considered injectable but injection may fail at runtime.
+    return true;
+  }
+  if (!url.startsWith('http://') && !url.startsWith('https://')) return false;
+  try {
+    const u = new URL(url);
+    if (BLOCKED_HOSTS.includes(u.hostname)) return false;
+    // Chrome Web Store sub-paths on chrome.google.com are blocked too.
+    if (u.hostname === 'chrome.google.com' && u.pathname.startsWith('/webstore')) return false;
+  } catch {
+    return false;
+  }
+  return true;
 }

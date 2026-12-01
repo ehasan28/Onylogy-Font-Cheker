@@ -30,12 +30,13 @@ export function AnimatedNumber({
   const spanRef = useRef<HTMLSpanElement | null>(null);
 
   useEffect(() => {
+    mv.set(value);
     if (reduce) {
-      mv.set(value);
-    } else {
-      mv.set(value);
+      // `spring` is derived from `mv`; set it directly so no spring runs
+      // when reduced motion is requested.
+      spring.set(value);
     }
-  }, [value, mv, reduce]);
+  }, [value, mv, spring, reduce]);
 
   // We subscribe to the motion-value-derived string and write it to the span.
   useEffect(() => {

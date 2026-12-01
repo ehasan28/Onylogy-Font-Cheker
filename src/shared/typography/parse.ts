@@ -192,7 +192,7 @@ export function round(n: number, decimals = 2): number {
 
 /* ──────────────────────────  DOM helpers  ────────────────────────────── */
 
-function getRootFontSize(): number {
+export function getRootFontSize(): number {
   if (typeof document === 'undefined') return 16;
   try {
     const v = window.getComputedStyle(document.documentElement).fontSize;
@@ -202,7 +202,7 @@ function getRootFontSize(): number {
   }
 }
 
-function getOwnFontSize(el: Element | null): number {
+export function getOwnFontSize(el: Element | null): number {
   if (!el || typeof window === 'undefined') return 16;
   try {
     const v = window.getComputedStyle(el).fontSize;

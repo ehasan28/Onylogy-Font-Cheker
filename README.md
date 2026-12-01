@@ -310,7 +310,7 @@ Onylogy Font Checker requests the absolute minimum permissions Chrome allows:
 - **`scripting`** — inject the inspector into pages where the extension was installed after the tab was opened.
 - **`storage`** — persist your preferences (theme, default unit, recent fonts) in `chrome.storage.local`. Nothing leaves your browser.
 
-No host permissions, no analytics, no network calls. Open-source under the MIT license — read the code for yourself.
+No host permissions, no analytics, no telemetry. The only network activity is the browser loading Google Fonts for the extension's own UI (see `PRIVACY.md`); no `fetch`/XHR/WebSocket/`sendBeacon`, no remote code. Open-source under the MIT license — read the code for yourself.
 
 ## Roadmap
 
@@ -355,7 +355,7 @@ WhatFont identifies the font family for the element you click. Onylogy Font Chec
 
 ### What Chrome permissions does it use?
 
-Only `activeTab`, `scripting`, and `storage`. No host permissions, no analytics, no network calls. Source is on GitHub.
+Only `activeTab`, `scripting`, and `storage`. No host permissions, no analytics, no telemetry. Only the browser loads Google Fonts for extension UI; no `fetch`/XHR/WebSocket/`sendBeacon`. Source is on GitHub.
 
 ### Does it work in dark mode?
 

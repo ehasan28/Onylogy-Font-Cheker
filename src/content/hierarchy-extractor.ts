@@ -8,6 +8,7 @@ import {
   parseFontFamily,
   parseLineHeight,
   parseLetterSpacing,
+  getRootFontSize,
 } from '../shared/typography/parse';
 import { parseColor, rgbaToHex, compose } from '../shared/typography/convert';
 import { detectScale } from '../shared/typography/scale';
@@ -69,6 +70,8 @@ interface Sample {
   effectiveBg: string | null;
   selector: string;
   sampleText: string;
+  rootFontSizePx: number;
+  widthPx: number;
 }
 
 export async function extractHierarchy(opts?: {
@@ -78,6 +81,8 @@ export async function extractHierarchy(opts?: {
   const minArea = opts?.minArea ?? 100;
   const samples: Sample[] = [];
   let scanned = 0;
+  const rootFontSizePx = getRootFontSize();
+  cachedCanvas = null;
 
   const collected: Element[] = [];
   scanned = await walkVisibleElements(
@@ -127,6 +132,8 @@ export async function extractHierarchy(opts?: {
       effectiveBg: bg ? rgbaToHex(bg) : null,
       selector: elementSelector(el),
       sampleText: text.replace(/\s+/g, ' ').slice(0, 60),
+      rootFontSizePx,
+      widthPx: ((el as HTMLElement).getBoundingClientRect?.().width ?? 0),
     });
   }
 
@@ -159,6 +166,10 @@ export async function extractHierarchy(opts?: {
   const scale = detectScale(sizesForScale, base);
 
   // Font sources (asynchronous — wraps document.fonts + stylesheet scan)
+  // Wait for web fonts before classifying.
+  if (typeof document !== 'undefined' && document.fonts && document.fonts.ready) {
+    try { await document.fonts.ready; } catch { /* ignore */ }
+  }
   const families = Array.from(new Set(samples.map((s) => s.family.primary).filter(Boolean)));
   const fontSources = await detectFontSources(families);
 
@@ -169,6 +180,30 @@ export async function extractHierarchy(opts?: {
     fontSources,
     scanned,
     elapsedMs: Math.round(performance.now() - start),
+    rootFontSizePx,
+    elements: samples.map((s) => sampleToEntry(s)),
+  };
+}
+
+function sampleToEntry(s: Sample): TypographyEntry {
+  return {
+    role: s.role,
+    selectorSample: s.selector,
+    sampleText: s.sampleText,
+    family: s.family,
+    fontSizePx: round(s.fontSizePx, 2),
+    fontSizeRange: [round(s.fontSizePx, 2), round(s.fontSizePx, 2)],
+    lineHeightPx: s.lineHeightPx == null ? null : round(s.lineHeightPx, 2),
+    lineHeightRatio: s.lineHeightRatio == null ? null : round(s.lineHeightRatio, 3),
+    letterSpacingEm: round(s.letterSpacingEm, 3),
+    fontWeight: s.fontWeight,
+    textTransform: s.textTransform,
+    textAlign: s.textAlign,
+    occurrences: 1,
+    color: s.color,
+    effectiveBg: s.effectiveBg,
+    rootFontSizePx: s.rootFontSizePx,
+    widthPx: s.widthPx,
   };
 }
 
@@ -219,6 +254,8 @@ function buildEntry(role: HierarchyRole, arr: Sample[]): TypographyEntry {
     occurrences: arr.length,
     color: mostFrequent(matching, (s) => s.color ?? '').color,
     effectiveBg: mostFrequent(matching, (s) => s.effectiveBg ?? '').effectiveBg,
+    rootFontSizePx: example.rootFontSizePx ?? 16,
+    widthPx: example.widthPx,
   };
 }
 
@@ -294,6 +331,43 @@ function walkEffectiveBackground(el: Element): RgbaColor | null {
     }
     cur = cur.parentElement;
   }
-  if (composed) return compose(composed, { r: 255, g: 255, b: 255, a: 1 });
-  return { r: 255, g: 255, b: 255, a: 1 };
+  // NOTE: we intentionally do NOT blindly fall back to opaque white. On dark
+  // pages / `color-scheme: dark` / background-image pages, white would be wrong.
+  const canvas = pageCanvasColor();
+  if (composed) return compose(composed, canvas);
+  return canvas;
+}
+
+let cachedCanvas: RgbaColor | null = null;
+
+function pageCanvasColor(): RgbaColor {
+  if (cachedCanvas) return cachedCanvas;
+  // Explicit page background first.
+  try {
+    if (document.documentElement) {
+      const html = window.getComputedStyle(document.documentElement);
+      const htmlBg = parseColor(html.backgroundColor);
+      if (htmlBg && htmlBg.a >= 0.999) { cachedCanvas = htmlBg; return htmlBg; }
+    }
+    if (document.body) {
+      const body = window.getComputedStyle(document.body);
+      const bodyBg = parseColor(body.backgroundColor);
+      if (bodyBg && bodyBg.a >= 0.999) { cachedCanvas = bodyBg; return bodyBg; }
+    }
+  } catch { /* ignore */ }
+  // CSS `color-scheme`. `dark` => UA paints a dark canvas; otherwise white
+  // (unless prefers-color-scheme selects dark for `normal`/`light dark`).
+  let scheme = '';
+  let prefersDark = false;
+  try {
+    scheme = (window.getComputedStyle(document.documentElement).colorScheme || '').toLowerCase();
+    prefersDark = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-color-scheme: dark)').matches;
+  } catch { /* ignore */ }
+  const hasDark = scheme.includes('dark');
+  const hasLight = scheme.includes('light');
+  const dark = { r: 0, g: 0, b: 0, a: 1 };
+  const white = { r: 255, g: 255, b: 255, a: 1 };
+  if (hasDark && !hasLight) { cachedCanvas = dark; return dark; }
+  if (hasDark && hasLight) { cachedCanvas = prefersDark ? dark : white; return cachedCanvas; }
+  cachedCanvas = white; return white;
 }

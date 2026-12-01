@@ -16,6 +16,7 @@ export interface DashboardTabProps {
   recentFonts: string[];
   inspectArmed: boolean;
   onToggleInspect: () => void;
+  onClearRecents?: () => void;
 }
 
 export function DashboardTab({
@@ -25,6 +26,7 @@ export function DashboardTab({
   recentFonts,
   inspectArmed,
   onToggleInspect,
+  onClearRecents,
 }: DashboardTabProps) {
   return (
     <SlideUp className="space-y-5 p-5">
@@ -92,7 +94,20 @@ export function DashboardTab({
             <p className="text-[11px] uppercase tracking-wider text-fg-dim">
               Recent fonts
             </p>
-            <Sparkles size={11} strokeWidth={2} className="text-fg-dim" />
+            <span className="flex items-center gap-1">
+              {onClearRecents && recentFonts.length > 0 && (
+                <button
+                  type="button"
+                  onClick={onClearRecents}
+                  className="rounded px-1 text-[10px] text-fg-dim hover:text-bad"
+                  title="Clear recent fonts"
+                  aria-label="Clear recent fonts"
+                >
+                  Clear
+                </button>
+              )}
+              <Sparkles size={11} strokeWidth={2} className="text-fg-dim" />
+            </span>
           </div>
           <StaggerList className="flex flex-wrap gap-1.5" stagger={0.03}>
             {recentFonts.slice(0, 12).map((f) => (

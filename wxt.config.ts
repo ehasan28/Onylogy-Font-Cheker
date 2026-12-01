@@ -25,6 +25,13 @@ export default defineConfig({
     action: {
       default_title: 'Onylogy Font Checker',
     },
+    // MV3 extension-page CSP. `script-src 'self'` (no remote code). Fonts for
+    // the popup/overlay UI come from Google Fonts (see PRIVACY.md); `style-src`
+    // allows that. On-page overlay CSS is injected by the content script.
+    content_security_policy: {
+      extension_pages:
+        "script-src 'self'; object-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com",
+    },
     // Browser-wide keyboard shortcut to toggle inspect mode on the current
     // tab from anywhere. User can remap at chrome://extensions/shortcuts.
     commands: {
@@ -39,12 +46,15 @@ export default defineConfig({
       },
     },
   },
-  // Vivaldi is Chromium-based and runs MV3 extensions natively.
-  // wxt looks up the binary by browser key when `npm run dev` starts.
+  // Chromium-family. `npm run dev` launches this browser with an isolated
+  // profile. Brave is Chromium-based and runs MV3 extensions natively.
   webExt: {
-    chromiumArgs: ['--user-data-dir=./.wxt/vivaldi-profile'],
+    chromiumArgs: ['--user-data-dir=./.wxt/brave-profile'],
     binaries: {
-      chrome: '/Applications/Vivaldi.app/Contents/MacOS/Vivaldi',
+      // Point at your installed Chromium-family browser. Adjust for Chrome
+      // ('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'),
+      // Vivaldi, etc. as needed.
+      chrome: '/Applications/Brave Browser.app/Contents/MacOS/Brave Browser',
     },
   },
   vite: () => ({

@@ -78,6 +78,11 @@ export interface ElementTypography {
   letterSpacingPx: number;
   letterSpacingEm: number;
 
+  /** Root `<html>` font-size in px (for rem conversion). */
+  rootFontSizePx: number;
+  /** Parent element's font-size in px (for `font-size` em conversion). */
+  parentFontSizePx: number;
+
   fontWeight: number;        // 100..900
   fontStyle: string;         // normal | italic | oblique
   fontStretch: string;       // normal | <percentage> | condensed | expanded | etc.
@@ -126,6 +131,10 @@ export interface TypographyEntry {
   occurrences: number;
   color: string | null;
   effectiveBg: string | null;
+  /** Root `<html>` font-size in px (for rem conversion). */
+  rootFontSizePx?: number;
+  /** Rendered element width in px (for line-length estimation). */
+  widthPx?: number;
 }
 
 export interface ScaleAnalysis {
@@ -149,6 +158,10 @@ export interface HierarchyReport {
   fontSources: FontSourceInfo[];
   scanned: number;
   elapsedMs: number;
+  /** Root `<html>` font-size in px. */
+  rootFontSizePx?: number;
+  /** Per-element samples (for per-element accessibility checks). */
+  elements?: TypographyEntry[];
 }
 
 /* ───────────────────────────  Accessibility  ─────────────────────────── */

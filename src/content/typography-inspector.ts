@@ -3,6 +3,8 @@ import {
   parseFontFamily,
   parseLineHeight,
   parseLetterSpacing,
+  getRootFontSize,
+  getOwnFontSize,
 } from '../shared/typography/parse';
 import { parseColor, rgbaToHex, compose } from '../shared/typography/convert';
 import type { ElementTypography, RgbaColor } from '../shared/types';
@@ -154,8 +156,8 @@ function hasInlineText(el: Element): boolean {
       return true;
     }
   }
-  // Many leaf inline elements (<a>, <strong>) hold their text as descendants
-  // of nested spans. Walk up to a max depth of 4 children.
+  // Many leaf inline elements (<a>, <strong>) hold their text in nested
+  // spans; a leaf element with no child elements but with text still counts.
   if (el.children.length === 0 && (el.textContent ?? '').trim().length > 0) {
     return true;
   }
@@ -191,9 +193,11 @@ export function collectTypography(el: Element): ElementTypography {
     fontSizePx,
     fontSizeRaw,
     lineHeightPx: lh.px,
-    lineHeightRatio: lh.ratio,
+    lineHeightRatio: lh.ratio == null ? null : Math.round(lh.ratio * 1000) / 1000,
     letterSpacingPx: ls.px,
     letterSpacingEm: ls.em,
+    rootFontSizePx: getRootFontSize(),
+    parentFontSizePx: getOwnFontSize((el as Element).parentElement),
     fontWeight: weight,
     fontStyle: style?.fontStyle ?? 'normal',
     fontStretch: style?.fontStretch ?? 'normal',
@@ -228,7 +232,47 @@ function walkEffectiveBackground(el: Element): RgbaColor | null {
     }
     cur = cur.parentElement;
   }
-  // Fall back to opaque white if nothing in the chain was opaque.
-  if (composed) return compose(composed, { r: 255, g: 255, b: 255, a: 1 });
-  return { r: 255, g: 255, b: 255, a: 1 };
+  // NOTE: we intentionally do NOT blindly fall back to opaque white. On dark
+  // pages / `color-scheme: dark` / background-image pages, white would be wrong.
+  const canvas = pageCanvasColor();
+  if (composed) return compose(composed, canvas);
+  return canvas;
+}
+
+let cachedCanvas: RgbaColor | null = null;
+
+export function resetCanvasCache(): void { cachedCanvas = null; }
+
+function pageCanvasColor(): RgbaColor {
+  if (cachedCanvas) return cachedCanvas;
+  // Explicit page background first.
+  try {
+    if (document.documentElement) {
+      const html = window.getComputedStyle(document.documentElement);
+      const htmlBg = parseColor(html.backgroundColor);
+      if (htmlBg && htmlBg.a >= 0.999) { cachedCanvas = htmlBg; return htmlBg; }
+    }
+    if (document.body) {
+      const body = window.getComputedStyle(document.body);
+      const bodyBg = parseColor(body.backgroundColor);
+      if (bodyBg && bodyBg.a >= 0.999) { cachedCanvas = bodyBg; return bodyBg; }
+    }
+  } catch { /* ignore */ }
+  // CSS `color-scheme`. `dark` => UA paints a dark canvas; otherwise white
+  // (unless prefers-color-scheme selects dark for `normal`/`light dark`).
+  let scheme = '';
+  let prefersDark = false;
+  try {
+    scheme = (window.getComputedStyle(document.documentElement).colorScheme || '').toLowerCase();
+    prefersDark = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-color-scheme: dark)').matches;
+  } catch { /* ignore */ }
+  const hasDark = scheme.includes('dark');
+  const hasLight = scheme.includes('light');
+  const dark = { r: 0, g: 0, b: 0, a: 1 };
+  const white = { r: 255, g: 255, b: 255, a: 1 };
+  if (hasDark && !hasLight) { cachedCanvas = dark; return dark; }
+  if (hasDark && hasLight) { cachedCanvas = prefersDark ? dark : white; return cachedCanvas; }
+  // `normal`/`light`: UA default is white canvas (Brave/Chrome). prefers-color-scheme
+  // alone doesn't paint a dark canvas unless `color-scheme` opts in.
+  cachedCanvas = white; return white;
 }

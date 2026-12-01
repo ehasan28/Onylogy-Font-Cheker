@@ -43,7 +43,7 @@ export function exportKadence(report: HierarchyReport): string {
       weight: String(e.fontWeight),
       style: 'normal',
       transform: e.textTransform === 'none' ? '' : e.textTransform,
-      size: { desktop: rem(e.fontSizePx), tablet: '', mobile: '' },
+      size: { desktop: rem(e.fontSizePx, e.rootFontSizePx ?? report.rootFontSizePx ?? 16), tablet: '', mobile: '' },
       sizeType: 'rem',
       lineHeight:
         e.lineHeightRatio != null

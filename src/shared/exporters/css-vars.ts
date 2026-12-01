@@ -28,7 +28,8 @@ export function exportCssVars(report: HierarchyReport): string {
   // Per-role tokens
   for (const e of report.entries) {
     const r = e.role;
-    lines.push(`  --font-${r}-size: ${rem(e.fontSizePx)};`);
+    const base = e.rootFontSizePx ?? report.rootFontSizePx ?? 16;
+    lines.push(`  --font-${r}-size: ${rem(e.fontSizePx, base)};`);
     if (e.lineHeightRatio != null) {
       lines.push(`  --font-${r}-line-height: ${round(e.lineHeightRatio, 3)};`);
     }

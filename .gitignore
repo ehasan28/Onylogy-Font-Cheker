@@ -24,3 +24,10 @@ web-ext.config.ts
 *.njsproj
 *.sln
 *.sw?
+
+# Personal/agent notes + publishing scratch (local only, not published)
+memory.md
+agents.md
+PUBLISHING-CHECKLIST.md
+audits/
+optimization-plan.md

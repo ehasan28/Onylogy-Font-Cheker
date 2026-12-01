@@ -16,7 +16,7 @@ export function exportScss(report: HierarchyReport): string {
 
   for (const e of report.entries) {
     const r = e.role;
-    lines.push(`$font-${r}-size: ${rem(e.fontSizePx)};`);
+    lines.push(`$font-${r}-size: ${rem(e.fontSizePx, e.rootFontSizePx ?? report.rootFontSizePx ?? 16)};`);
     if (e.lineHeightRatio != null) {
       lines.push(`$font-${r}-line-height: ${round(e.lineHeightRatio, 3)};`);
     }

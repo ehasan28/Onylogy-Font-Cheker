@@ -1,4 +1,3 @@
-import { getComputedStyleSafe } from './dom-walk';
 import type { FontAxis, FontSource, FontSourceInfo } from '../shared/types';
 
 /**
@@ -18,6 +17,10 @@ import type { FontAxis, FontSource, FontSourceInfo } from '../shared/types';
 export async function detectFontSources(
   families: string[],
 ): Promise<FontSourceInfo[]> {
+  // Wait for web fonts to finish loading before classifying `loaded` + sources.
+  if (typeof document !== 'undefined' && document.fonts && document.fonts.ready) {
+    try { await document.fonts.ready; } catch { /* ignore */ }
+  }
   const faces = readFontFaceSet();
   const sheetData = readStylesheets();
 
@@ -40,7 +43,10 @@ export async function detectFontSources(
     const variable =
       axes.length > 0 || matchingFaces.some((f) => f.variable);
 
-    const loaded = matchingFaces.some((f) => f.loaded);
+    let loaded = matchingFaces.some((f) => f.loaded);
+    if (!loaded && typeof document !== 'undefined' && document.fonts && typeof document.fonts.check === 'function') {
+      try { loaded = document.fonts.check(`"${family}"`); } catch { /* ignore */ }
+    }
 
     out.push({
       family,
@@ -160,7 +166,18 @@ function visitRule(rule: CSSRule, out: Map<string, SheetEntry>): void {
     return;
   }
 
-  // Recurse into grouping rules (e.g. @media, @supports).
+  // Recurse into @imported sheets.
+  if (rule.type === CSSRule.IMPORT_RULE) {
+    const imported = (rule as CSSImportRule).styleSheet;
+    if (imported) {
+      try {
+        for (const r of Array.from(imported.cssRules)) visitRule(r, out);
+      } catch { /* cross-origin imported sheet — can't read; document.fonts still seen */ }
+    }
+    return;
+  }
+
+  // Recurse into grouping rules (e.g. @media, @supports, @layer).
   if ('cssRules' in rule) {
     const grouping = rule as CSSRule & { cssRules?: CSSRuleList };
     if (grouping.cssRules) {
@@ -246,27 +263,6 @@ export const SYSTEM_FONT_SET = new Set([
 ]);
 
 /* ──────────────────────────  Page-context probe ──────────────────────── */
-
-/**
- * Quickly inspect element references back to the page to determine if the
- * font-variation-settings is in use anywhere. Used as a hint for "variable: true".
- */
-export function pageUsesVariableSettings(family: string): boolean {
-  if (typeof document === 'undefined') return false;
-  const elements = document.body?.querySelectorAll('*') ?? [];
-  for (const el of Array.from(elements).slice(0, 2000)) {
-    const style = getComputedStyleSafe(el);
-    if (!style) continue;
-    if (
-      style.fontFamily?.toLowerCase().includes(family.toLowerCase()) &&
-      style.fontVariationSettings &&
-      style.fontVariationSettings !== 'normal'
-    ) {
-      return true;
-    }
-  }
-  return false;
-}
 
 /* ────────────────────────────  Helpers  ─────────────────────────────── */
 

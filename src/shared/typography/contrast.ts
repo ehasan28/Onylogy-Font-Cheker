@@ -20,21 +20,3 @@ export function contrastRatio(a: RgbaColor, b: RgbaColor): number {
   const dark = Math.min(la, lb);
   return (light + 0.05) / (dark + 0.05);
 }
-
-export interface WcagBadges {
-  ratio: number;
-  aaNormal: boolean;
-  aaLarge: boolean;
-  aaaNormal: boolean;
-  aaaLarge: boolean;
-}
-
-export function wcagBadges(ratio: number): WcagBadges {
-  return {
-    ratio: Math.round(ratio * 100) / 100,
-    aaNormal: ratio >= 4.5,
-    aaLarge: ratio >= 3,
-    aaaNormal: ratio >= 7,
-    aaaLarge: ratio >= 4.5,
-  };
-}

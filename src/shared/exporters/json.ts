@@ -17,7 +17,7 @@ export function exportJson(report: HierarchyReport): string {
   const typography: Record<string, Record<string, unknown>> = {};
   for (const e of report.entries) {
     const entry: Record<string, unknown> = {
-      fontSize: rem(e.fontSizePx),
+      fontSize: rem(e.fontSizePx, e.rootFontSizePx ?? report.rootFontSizePx ?? 16),
       fontWeight: e.fontWeight,
     };
     if (e.family.primary) entry.fontFamily = e.family.primary;
@@ -37,7 +37,7 @@ export function exportJson(report: HierarchyReport): string {
     scale: {
       ratio: report.scale.ratio,
       name: report.scale.ratioName,
-      base: rem(report.scale.base),
+      base: rem(report.scale.base, report.rootFontSizePx ?? 16),
       confidence: report.scale.confidence,
     },
   };

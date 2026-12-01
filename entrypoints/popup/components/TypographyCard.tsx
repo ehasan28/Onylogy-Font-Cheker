@@ -4,7 +4,7 @@ import { CopyButton } from './CopyButton';
 import { Badge } from './ui/Badge';
 import { cn } from './ui/cn';
 import type { ElementTypography, SizeUnit } from '../../../src/shared/types';
-import { pxToRem, round } from '../../../src/shared/typography/parse';
+import { pxToRem, pxToEm, round } from '../../../src/shared/typography/parse';
 
 export interface TypographyCardProps {
   data: ElementTypography | null;
@@ -69,7 +69,7 @@ export function TypographyCard({ data, unit }: TypographyCardProps) {
         </Row>
 
         <Row label="Size" copy={sizeLabel}>
-          <AnimatedSizeReadout px={data.fontSizePx} unit={unit} />
+          <AnimatedSizeReadout px={data.fontSizePx} unit={unit} root={data.rootFontSizePx} parent={data.parentFontSizePx} />
         </Row>
 
         <Row
@@ -176,11 +176,21 @@ function Row({
   );
 }
 
-function AnimatedSizeReadout({ px, unit }: { px: number; unit: SizeUnit }) {
+function AnimatedSizeReadout({
+  px,
+  unit,
+  root = 16,
+  parent = 16,
+}: {
+  px: number;
+  unit: SizeUnit;
+  root?: number;
+  parent?: number;
+}) {
   if (unit === 'rem') {
     return (
       <span className="font-mono tabular">
-        <AnimatedNumber value={px / 16} decimals={3} suffix="rem" />
+        <AnimatedNumber value={px / root} decimals={3} suffix="rem" />
         <span className="text-fg-dim"> · </span>
         <AnimatedNumber value={px} decimals={1} suffix="px" />
       </span>
@@ -189,7 +199,7 @@ function AnimatedSizeReadout({ px, unit }: { px: number; unit: SizeUnit }) {
   if (unit === 'em') {
     return (
       <span className="font-mono tabular">
-        <AnimatedNumber value={px / 16} decimals={3} suffix="em" />
+        <AnimatedNumber value={px / parent} decimals={3} suffix="em" />
       </span>
     );
   }
@@ -200,8 +210,10 @@ function AnimatedSizeReadout({ px, unit }: { px: number; unit: SizeUnit }) {
   );
 }
 
-function renderSize(px: number, unit: SizeUnit, _data: ElementTypography): string {
-  if (unit === 'rem') return pxToRem(px);
-  if (unit === 'em') return `${round(px / 16, 3)}em`;
+function renderSize(px: number, unit: SizeUnit, data: ElementTypography): string {
+  const root = data.rootFontSizePx ?? 16;
+  const parent = data.parentFontSizePx ?? root;
+  if (unit === 'rem') return pxToRem(px, root);
+  if (unit === 'em') return pxToEm(px, parent);
   return `${round(px, 2)}px`;
 }

@@ -11,7 +11,7 @@ export function HierarchyRow({
   entry: TypographyEntry;
   unit: SizeUnit;
 }) {
-  const sizeLabel = formatSize(entry.fontSizePx, unit);
+  const sizeLabel = formatSize(entry, unit);
   const family = entry.family.primary || entry.family.generic || 'inherit';
   const previewSize = Math.min(Math.max(entry.fontSizePx, 14), 56);
 
@@ -99,8 +99,12 @@ function Meta({ label, value, mono }: { label: string; value: string; mono?: boo
   );
 }
 
-function formatSize(px: number, unit: SizeUnit): string {
-  if (unit === 'rem') return pxToRem(px);
-  if (unit === 'em') return `${round(px / 16, 3)}em`;
+function formatSize(entry: TypographyEntry, unit: SizeUnit): string {
+  const px = entry.fontSizePx;
+  const root = entry.rootFontSizePx ?? 16;
+  if (unit === 'rem') return pxToRem(px, root);
+  // font-size in em is relative to parent; we don't have parent width here,
+  // but root is a better default than a hardcoded 16.
+  if (unit === 'em') return `${round(px / root, 3)}em`;
   return `${round(px, 2)}px`;
 }

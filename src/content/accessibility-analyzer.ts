@@ -1,16 +1,16 @@
 import {
   IDEAL_BODY_LINE_HEIGHT,
   MAX_LINE_LENGTH,
-  HARD_MAX_LINE_LENGTH,
   MIN_BODY_LINE_HEIGHT,
   MIN_BODY_PX,
   MIN_CAPTION_PX,
   MIN_LINE_LENGTH,
   MIN_UPPERCASE_LETTER_SPACING_EM,
   charsPerLine,
+  checkMeasure,
 } from '../shared/typography/readability';
 import { contrastRatio } from '../shared/typography/contrast';
-import { parseColor } from '../shared/typography/convert';
+import { parseColor, compose } from '../shared/typography/convert';
 import type {
   A11yReport,
   A11ySeverity,
@@ -18,6 +18,8 @@ import type {
   HierarchyReport,
   TypographyEntry,
 } from '../shared/types';
+
+const NORMAL_LINE_HEIGHT_RATIO = 1.2;
 
 const SEVERITY_WEIGHT: Record<A11ySeverity, number> = {
   error: 15,
@@ -32,7 +34,13 @@ const SEVERITY_WEIGHT: Record<A11ySeverity, number> = {
 export function analyzeAccessibility(report: HierarchyReport): A11yReport {
   const issues: A11yTypographyIssue[] = [];
 
-  for (const entry of report.entries) {
+  // Run checks on PER-ELEMENT samples when available, not only per-role
+  // aggregated modes. A single low-contrast / too-small / tight-leading element
+  // must not be hidden by a role whose majority is fine.
+  const targets =
+    report.elements && report.elements.length > 0 ? report.elements : report.entries;
+
+  for (const entry of targets) {
     issues.push(...checkBodyTooSmall(entry));
     issues.push(...checkCaptionTooSmall(entry));
     issues.push(...checkLineHeight(entry));
@@ -58,7 +66,7 @@ export function analyzeAccessibility(report: HierarchyReport): A11yReport {
   return {
     issues,
     score,
-    scanned: report.entries.length,
+    scanned: targets.length,
     errors,
     warnings,
     infos,
@@ -104,8 +112,10 @@ function checkCaptionTooSmall(entry: TypographyEntry): A11yTypographyIssue[] {
 function checkLineHeight(entry: TypographyEntry): A11yTypographyIssue[] {
   // Only check body-level roles where reading flow matters.
   if (entry.role !== 'body' && entry.role !== 'blockquote') return [];
-  if (entry.lineHeightRatio == null) return [];
-  if (entry.lineHeightRatio >= MIN_BODY_LINE_HEIGHT) return [];
+  // `line-height: normal` yields no explicit ratio; browsers render ~1.2.
+  // Don't skip it — a `normal` line-height is below the 1.4 readability floor.
+  const ratio = entry.lineHeightRatio ?? NORMAL_LINE_HEIGHT_RATIO;
+  if (ratio >= MIN_BODY_LINE_HEIGHT) return [];
   return [
     {
       id: 'line-height-too-tight',
@@ -113,7 +123,7 @@ function checkLineHeight(entry: TypographyEntry): A11yTypographyIssue[] {
       role: entry.role,
       message: 'Line height is too tight for comfortable reading.',
       suggestion: `Raise line-height to ${IDEAL_BODY_LINE_HEIGHT} or higher for body copy.`,
-      observedValue: round(entry.lineHeightRatio, 2).toString(),
+      observedValue: entry.lineHeightRatio == null ? 'normal' : round(entry.lineHeightRatio, 2).toString(),
       recommendedValue: IDEAL_BODY_LINE_HEIGHT.toString(),
       selectorSample: entry.selectorSample,
     },
@@ -122,14 +132,17 @@ function checkLineHeight(entry: TypographyEntry): A11yTypographyIssue[] {
 
 function checkLineLength(entry: TypographyEntry): A11yTypographyIssue[] {
   if (entry.role !== 'body' && entry.role !== 'blockquote') return [];
-  // Estimate container width: use the document body width as a stand-in.
+  // Use the element's rendered width when known; fall back to viewport.
   const viewport = typeof window !== 'undefined' ? window.innerWidth : 0;
-  if (!viewport) return [];
-  const chars = charsPerLine(viewport, entry.fontSizePx, entry.family.raw);
+  const elementWidth = entry.widthPx && entry.widthPx > 0 ? entry.widthPx : 0;
+  const container = elementWidth > 0 ? elementWidth : viewport;
+  if (!container) return [];
+  const chars = charsPerLine(container, entry.fontSizePx, entry.family.raw);
   if (chars === 0) return [];
   const out: A11yTypographyIssue[] = [];
+  const measure = checkMeasure(chars);
 
-  if (chars > HARD_MAX_LINE_LENGTH) {
+  if (measure.status === 'too-long') {
     out.push({
       id: 'line-length-too-long',
       severity: 'warning',
@@ -140,7 +153,7 @@ function checkLineLength(entry: TypographyEntry): A11yTypographyIssue[] {
       recommendedValue: `${MIN_LINE_LENGTH}-${MAX_LINE_LENGTH} chars`,
       selectorSample: entry.selectorSample,
     });
-  } else if (chars < MIN_LINE_LENGTH) {
+  } else if (measure.status === 'short') {
     out.push({
       id: 'line-length-too-short',
       severity: 'info',
@@ -194,7 +207,10 @@ function checkContrast(entry: TypographyEntry): A11yTypographyIssue[] {
   const fg = parseColor(entry.color);
   const bg = parseColor(entry.effectiveBg);
   if (!fg || !bg) return [];
-  const ratio = contrastRatio(fg, bg);
+  // WCAG contrast is between *rendered* colors. Composite a translucent
+  // text color over its effective background before measuring.
+  const fgComposed = composeTextOverBackground(fg, bg);
+  const ratio = contrastRatio(fgComposed, bg);
   // WCAG defines "large" as ≥ 18pt (24px) or ≥ 14pt bold (~18.66px @ 700).
   const isLarge =
     entry.fontSizePx >= 24 ||
@@ -215,6 +231,13 @@ function checkContrast(entry: TypographyEntry): A11yTypographyIssue[] {
       selectorSample: entry.selectorSample,
     },
   ];
+}
+
+function composeTextOverBackground(fg: { r: number; g: number; b: number; a: number }, bg: { r: number; g: number; b: number; a: number }): { r: number; g: number; b: number; a: number } {
+  // Ensure background is opaque (effective bg should be); composite fg over it.
+  const opaqueBg = bg.a >= 0.999 ? bg : compose(bg, { r: 255, g: 255, b: 255, a: 1 });
+  if (fg.a >= 0.999) return { ...fg, a: 1 };
+  return { ...compose(fg, opaqueBg), a: 1 };
 }
 
 function round(n: number, decimals = 2): number {

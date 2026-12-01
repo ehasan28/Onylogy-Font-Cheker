@@ -54,7 +54,16 @@ export default defineContentScript({
     async function enableInspect() {
       if (inspectActive) return;
       inspectActive = true;
-      if (!overlay) overlay = mountOverlay();
+
+      // Mount overlay defensively; never let a mount failure break inspect.
+      if (!overlay) {
+        try {
+          overlay = mountOverlay();
+        } catch (err) {
+          console.warn('[Onylogy Font Checker] overlay mount failed:', err);
+          overlay = null;
+        }
+      }
 
       // Apply theme from storage so first frame matches the popup.
       try {
@@ -64,26 +73,32 @@ export default defineContentScript({
         /* defaults to light */
       }
 
-      startInspector(
-        // Hover — only updates the data; position follows the cursor
-        // independently inside the overlay mount layer.
-        (data) => {
-          latestHover = data;
-          try {
-            livePort?.postMessage({ type: 'HOVER', payload: data });
-          } catch {
-            /* port already closed — fine, inspect continues */
-          }
-          overlay?.update(data);
-        },
-        // Click → pin a card at the click position.
-        (data, position) => {
-          overlay?.pin(data, position);
-        },
-        // Escape → exit inspect mode AND clear all pinned cards.
-        // (User asked for full reset on Esc — see v0.2.x change log.)
-        () => disableInspect(),
-      );
+      // `startInspector` is called before callers observe `active: true`.
+      try {
+        startInspector(
+          // Hover — only updates the data; position follows the cursor
+          // independently inside the overlay mount layer.
+          (data) => {
+            latestHover = data;
+            try {
+              livePort?.postMessage({ type: 'HOVER', payload: data });
+            } catch {
+              /* port already closed — fine, inspect continues */
+            }
+            overlay?.update(data);
+          },
+          // Click → pin a card at the click position.
+          (data, position) => {
+            overlay?.pin(data, position);
+          },
+          // Escape → exit inspect mode AND clear all pinned cards.
+          // (User asked for full reset on Esc — see v0.2.x change log.)
+          () => disableInspect(),
+        );
+      } catch (err) {
+        console.warn('[Onylogy Font Checker] startInspector failed:', err);
+        inspectActive = false;
+      }
     }
 
     function disableInspect(opts?: { keepPins?: boolean }) {
@@ -91,7 +106,9 @@ export default defineContentScript({
       inspectActive = false;
       stopInspector();
 
-      const hasPins = (overlay?.pinCount() ?? 0) > 0;
+      // Capture pin count BEFORE we null out `overlay`.
+      const pinCount = overlay?.pinCount() ?? 0;
+      const hasPins = pinCount > 0;
       if (opts?.keepPins && hasPins) {
         // Pinned cards remain visible — just hide the floating tooltip.
         overlay?.hideHover();
@@ -106,7 +123,7 @@ export default defineContentScript({
         livePort?.postMessage({
           type: 'INSPECT_STATUS',
           active: false,
-          pinCount: overlay?.pinCount() ?? 0,
+          pinCount: overlay?.pinCount() ?? pinCount,
         });
       } catch {
         /* port closed */
@@ -135,14 +152,22 @@ export default defineContentScript({
       }
 
       if (msg.type === 'INSPECT_START') {
-        enableInspect();
-        const reply: RuntimeReply = {
-          type: 'INSPECT_STATUS',
-          active: true,
-          pinCount: overlay?.pinCount() ?? 0,
-        };
-        sendResponse(reply);
-        return false;
+        // `enableInspect` is async; don't leave an unhandled rejection and
+        // respond after inspection is wired.
+        enableInspect()
+          .then(() => {
+            const reply: RuntimeReply = {
+              type: 'INSPECT_STATUS',
+              active: inspectActive,
+              pinCount: overlay?.pinCount() ?? 0,
+            };
+            sendResponse(reply);
+          })
+          .catch((err) => {
+            console.warn('[Onylogy Font Checker] enableInspect failed:', err);
+            sendResponse({ type: 'INSPECT_STATUS', active: inspectActive, pinCount: overlay?.pinCount() ?? 0 });
+          });
+        return true;
       }
 
       if (msg.type === 'INSPECT_STOP') {
@@ -170,9 +195,11 @@ export default defineContentScript({
       }
 
       if (msg.type === 'SHOW_TOAST') {
-        showPageToast(msg.payload.message, {
-          tone: msg.payload.tone,
-          value: msg.payload.value,
+        const payload = msg.payload ?? { message: '' };
+        showPageToast(payload.message ?? '', {
+          tone: payload.tone,
+          value: payload.value,
+          swatchHex: (payload as { swatchHex?: string }).swatchHex,
         });
         const reply: RuntimeReply = { type: 'TOAST_ACK' };
         sendResponse(reply);
@@ -225,7 +252,9 @@ export default defineContentScript({
       if (msg.type === 'ANALYZE_ACCESSIBILITY') {
         const run = async () => {
           try {
-            const hierarchy = lastHierarchyReport ?? (await extractHierarchy({}));
+            // Always re-extract fresh; a cached report can be stale after DOM
+            // changes. (Also update `lastHierarchyReport`.)
+            const hierarchy = await extractHierarchy({});
             lastHierarchyReport = hierarchy;
             const result = analyzeAccessibility(hierarchy);
             const reply: RuntimeReply = {

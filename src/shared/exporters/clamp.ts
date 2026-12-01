@@ -12,11 +12,13 @@ import { round } from '../typography/parse';
 const VIEWPORT_MIN = 320;
 const VIEWPORT_MAX = 1440;
 const BASE_REM = 16;
+// base rem is overridden per-report by root font-size at runtime.
 
 export function exportClamp(report: HierarchyReport): string {
   const lines: string[] = [];
   lines.push(':root {');
 
+  const baseRem = report.rootFontSizePx ?? e0Base(report);
   for (const e of report.entries) {
     const [observedMin, observedMax] = e.fontSizeRange;
     // If the observed range is tight, scale the mode by 0.75/1.0 as a safe default.
@@ -26,11 +28,11 @@ export function exportClamp(report: HierarchyReport): string {
 
     const slope = (maxPx - minPx) / (VIEWPORT_MAX - VIEWPORT_MIN);
     const yAxisPx = minPx - slope * VIEWPORT_MIN;
-    const yAxisRem = yAxisPx / BASE_REM;
+    const yAxisRem = yAxisPx / baseRem;
     const vw = slope * 100;
 
-    const minRem = round(minPx / BASE_REM, 3);
-    const maxRem = round(maxPx / BASE_REM, 3);
+    const minRem = round(minPx / baseRem, 3);
+    const maxRem = round(maxPx / baseRem, 3);
     const preferred = `${round(yAxisRem, 3)}rem + ${round(vw, 3)}vw`;
 
     lines.push(
@@ -44,4 +46,8 @@ export function exportClamp(report: HierarchyReport): string {
     '/* Interpolates each role between 320px and 1440px viewport widths. */',
   );
   return lines.join('\n');
+}
+
+function e0Base(report: HierarchyReport): number {
+  return report.rootFontSizePx ?? BASE_REM;
 }

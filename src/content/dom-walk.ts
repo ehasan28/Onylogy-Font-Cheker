@@ -1,5 +1,4 @@
-import { parseColor } from '../shared/typography/convert';
-import type { RgbaColor } from '../shared/types';
+
 
 export interface VisitOptions {
   minArea?: number;
@@ -15,6 +14,8 @@ export async function walkVisibleElements(
   const minArea = options.minArea ?? 64;
   const visibleOnly = options.visibleOnly ?? true;
   let count = 0;
+  // Fresh scan — drop cached computed styles from any prior pass.
+  clearStyleCache();
 
   const stack: Array<Element | ShadowRoot | Document> = [root];
   while (stack.length) {
@@ -55,54 +56,26 @@ export function elementVisible(el: Element, minArea = 64): boolean {
   return true;
 }
 
+let styleCache = new WeakMap<Element, CSSStyleDeclaration | null>();
+
 export function getComputedStyleSafe(el: Element): CSSStyleDeclaration | null {
+  // Cache per element for the duration of a synchronous scan. `getComputedStyle`
+  // is expensive; callers (`elementVisible`, `walkEffectiveBackground`, role
+  // classification) otherwise re-read the same element repeatedly.
+  if (styleCache.has(el)) return styleCache.get(el) ?? null;
   try {
-    return window.getComputedStyle(el);
+    const s = window.getComputedStyle(el);
+    styleCache.set(el, s);
+    return s;
   } catch {
+    styleCache.set(el, null);
     return null;
   }
 }
 
-export function readBackground(el: Element): RgbaColor | null {
-  const style = getComputedStyleSafe(el);
-  if (!style) return null;
-  return parseColor(style.backgroundColor);
-}
-
-export function readText(el: Element): RgbaColor | null {
-  const style = getComputedStyleSafe(el);
-  if (!style) return null;
-  return parseColor(style.color);
-}
-
-export function isInteractive(el: Element): boolean {
-  const tag = el.tagName;
-  if (tag === 'A' || tag === 'BUTTON' || tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA')
-    return true;
-  const role = el.getAttribute('role');
-  if (role && ['button', 'link', 'tab', 'menuitem'].includes(role)) return true;
-  return false;
-}
-
-export function hasText(el: Element): boolean {
-  const text = el.textContent?.trim() ?? '';
-  if (!text) return false;
-  // count only direct text nodes
-  for (const node of Array.from(el.childNodes)) {
-    if (node.nodeType === Node.TEXT_NODE && node.textContent?.trim()) return true;
-  }
-  return false;
-}
-
-export function ancestorsWithStyles(el: Element): Element[] {
-  const out: Element[] = [];
-  let cur: Element | null = el;
-  while (cur && cur !== document.documentElement) {
-    out.push(cur);
-    cur = cur.parentElement;
-  }
-  if (document.documentElement) out.push(document.documentElement);
-  return out;
+/** Reset cached styles before re-scanning after DOM/style changes. */
+export function clearStyleCache(): void {
+  styleCache = new WeakMap();
 }
 
 export function elementSelector(el: Element): string {
@@ -120,10 +93,6 @@ export function elementSelector(el: Element): string {
 function cssEscape(s: string): string {
   if (typeof CSS !== 'undefined' && CSS.escape) return CSS.escape(s);
   return s.replace(/[^a-zA-Z0-9_-]/g, '\\$&');
-}
-
-export function* idleChunks<T>(items: T[], size: number): Iterable<T[]> {
-  for (let i = 0; i < items.length; i += size) yield items.slice(i, i + size);
 }
 
 export function nextIdle(): Promise<void> {

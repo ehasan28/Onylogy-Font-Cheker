@@ -116,9 +116,10 @@ WHY INSTALL IT
      clears pinned cards. Press I, T, E, or 1-4 in the popup for
      instant tab switching.
 
-  •  PRIVATE BY DEFAULT.         No accounts, no analytics, no network
-     calls. Permissions are only activeTab + scripting + storage. All
-     preferences live in chrome.storage.local. Open source under MIT.
+  •  PRIVATE BY DEFAULT.         No accounts, no analytics, no telemetry.
+     Permissions are only activeTab + scripting + storage. Only the
+     browser loads Google Fonts for extension UI. All preferences live
+     in chrome.storage.local. Open source under MIT.
 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 

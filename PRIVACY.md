@@ -6,7 +6,7 @@ Onylogy Font Checker is a Chrome extension created by **Ehasanul Haque** under
 the **Onylogy Studio** banner. This document explains exactly what data the
 extension handles.
 
-**TL;DR — Nothing leaves your browser. Ever.**
+**TL;DR — No personal data, no analytics, no telemetry. The only network request is the browser loading Google Fonts for the extension's own UI (see §3).**
 
 ---
 
@@ -28,18 +28,16 @@ preferences:
 |---|---|
 | Theme preference (`light` or `dark`) | Your chosen theme persists across sessions. |
 | Default unit (`px` / `rem` / `em`) | The popup remembers the unit you prefer. |
-| Default export format | The Export tab opens to the format you used last. |
+| Default export format | The Export tab opens to the format you used last. (`onylogy-type.prefs.defaultExport`.) |
 | Recently inspected font family names (max 30) | The Inspect tab can show the fonts you've seen recently. |
 | Last inspected element snapshot | The popup shows the last element you hovered when you reopen it. |
 | Last hierarchy and accessibility reports | Opening the Hierarchy or A11y tabs shows previous results without re-scanning. |
 
-You can clear all of this at any time by removing the extension from
-`chrome://extensions` or by clearing your browser data for extensions.
+You can clear recent fonts with the in-app **Clear** button, and clear all of this at any time by removing the extension from `chrome://extensions` or by clearing your browser data for extensions.
 
 ## 3. What we transmit
 
-**Nothing.** The extension makes no network requests of its own. It does not
-contact any analytics service, telemetry endpoint, or third-party server.
+**No personal data, no analytics, no telemetry.** The extension makes no `fetch`/XHR/WebSocket/`sendBeacon` calls of its own and loads no remote code.
 
 The only external network activity that may occur is when the popup and
 on-page overlay load **Google Fonts** (Bricolage Grotesque, Montserrat,

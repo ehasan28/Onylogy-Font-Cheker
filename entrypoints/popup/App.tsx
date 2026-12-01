@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { AnimatePresence, motion } from 'framer-motion';
+import { AnimatePresence, motion, MotionConfig } from 'framer-motion';
 import {
   Type,
   Layers,
@@ -29,6 +29,7 @@ import {
   setLastHover,
   pushRecentFont,
   getRecentFonts,
+  clearRecentFonts,
 } from '../../src/shared/storage';
 import type { ElementTypography, SizeUnit } from '../../src/shared/types';
 
@@ -57,6 +58,7 @@ export function App() {
   const [recentFonts, setRecentFonts] = useState<string[]>([]);
 
   const { theme, toggle: toggleTheme } = useTheme();
+  const [reducedMotion, setReducedMotion] = useState<'user' | 'always' | 'never'>('user');
   const {
     active: inspectActive,
     data: liveData,
@@ -72,7 +74,10 @@ export function App() {
     chrome.tabs
       .query({ active: true, currentWindow: true })
       .then(([t]) => setSupported(isInjectablePage(t?.url)));
-    getPrefs().then((p) => setUnit(p.defaultUnit));
+    getPrefs().then((p) => {
+      setUnit(p.defaultUnit);
+      setReducedMotion(p.reducedMotion === 'on' ? 'always' : p.reducedMotion === 'off' ? 'never' : 'user');
+    });
     getLastHover().then((h) => h && setHoverData(h));
     getRecentFonts().then(setRecentFonts);
   }, []);
@@ -90,6 +95,11 @@ export function App() {
   const handleUnit = useCallback((next: SizeUnit) => {
     setUnit(next);
     savePrefs({ defaultUnit: next });
+  }, []);
+
+  const handleClearRecents = useCallback(async () => {
+    await clearRecentFonts();
+    setRecentFonts([]);
   }, []);
 
   // Keyboard shortcuts: 1-4 tabs, `i` inspect, `e` export, `t` toggle theme.
@@ -146,6 +156,7 @@ export function App() {
 
   if (!supported) {
     return (
+      <MotionConfig reducedMotion={reducedMotion}>
       <TooltipProvider delayDuration={400}>
         <div className="flex h-full min-h-[600px] w-[420px] flex-col bg-bg">
           <Header
@@ -159,10 +170,12 @@ export function App() {
           </main>
         </div>
       </TooltipProvider>
+    </MotionConfig>
     );
   }
 
   return (
+    <MotionConfig reducedMotion={reducedMotion}>
     <TooltipProvider delayDuration={400}>
       <div className="flex h-full min-h-[600px] w-[420px] flex-col bg-bg">
         <Header
@@ -210,6 +223,7 @@ export function App() {
                           recentFonts={recentFonts}
                           inspectArmed={inspectActive}
                           onToggleInspect={toggleInspect}
+                          onClearRecents={handleClearRecents}
                         />
                       )}
                       {id === 'hierarchy' && <HierarchyTab unit={unit} />}
@@ -224,7 +238,8 @@ export function App() {
           <Footer />
         </Tabs>
       </div>
-    </TooltipProvider>
+      </TooltipProvider>
+    </MotionConfig>
   );
 }
 
@@ -389,13 +404,4 @@ function Footer() {
       </div>
     </footer>
   );
-}
-
-/* Re-export for use by future tabs that fire toasts. */
-export function pageToast(payload: {
-  message: string;
-  tone?: 'success' | 'error';
-  value?: string;
-}) {
-  sendToActiveTab({ type: 'SHOW_TOAST', payload }).catch(() => undefined);
 }
